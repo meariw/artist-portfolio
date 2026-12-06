@@ -1,0 +1,10 @@
+[MAIN]
+load-plugins=pylint_django
+django-settings-module=config.settings
+ignore=.venv,migrations
+
+[FORMAT]
+max-line-length=100
+
+[REPORTS]
+score=yes
