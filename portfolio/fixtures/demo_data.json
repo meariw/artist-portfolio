@@ -1,0 +1,90 @@
+[
+  {
+    "model": "portfolio.technique",
+    "pk": 1,
+    "fields": {
+      "name": "Акварель"
+    }
+  },
+  {
+    "model": "portfolio.technique",
+    "pk": 2,
+    "fields": {
+      "name": "Масло"
+    }
+  },
+  {
+    "model": "portfolio.technique",
+    "pk": 3,
+    "fields": {
+      "name": "Графика"
+    }
+  },
+  {
+    "model": "portfolio.technique",
+    "pk": 4,
+    "fields": {
+      "name": "Цифровая"
+    }
+  },
+  {
+    "model": "portfolio.artwork",
+    "pk": 1,
+    "fields": {
+      "title": "Морской пейзаж",
+      "technique": 1,
+      "for_sale": true,
+      "year": 2024,
+      "price": "5000.00",
+      "framed": true
+    }
+  },
+  {
+    "model": "portfolio.artwork",
+    "pk": 2,
+    "fields": {
+      "title": "Утренний пейзаж",
+      "technique": 1,
+      "for_sale": false,
+      "year": 2025,
+      "price": null,
+      "framed": false
+    }
+  },
+  {
+    "model": "portfolio.artwork",
+    "pk": 3,
+    "fields": {
+      "title": "Натюрморт",
+      "technique": 2,
+      "for_sale": true,
+      "year": 2023,
+      "price": "15000.00",
+      "framed": true
+    }
+  },
+  {
+    "model": "portfolio.artwork",
+    "pk": 4,
+    "fields": {
+      "title": "Городские улицы",
+      "technique": 3,
+      "for_sale": true,
+      "year": 2025,
+      "price": "3500.00",
+      "framed": false
+    }
+  },
+  {
+    "model": "portfolio.artwork",
+    "pk": 5,
+    "fields": {
+      "title": "Абстракция",
+      "technique": 4,
+      "for_sale": false,
+      "year": 2024,
+      "price": null,
+      "framed": true
+    }
+  }
+]
