@@ -1,8 +1,8 @@
-"""Сериализаторы каталога художественных работ."""
+"""Сериализаторы приложения портфолио."""
 
 from rest_framework import serializers
 
-from .models import Artwork, Technique
+from .models import Artwork, Inquiry, Technique
 
 
 class TechniqueSerializer(serializers.ModelSerializer):
@@ -31,3 +31,13 @@ class ArtworkSerializer(serializers.ModelSerializer):
             "price",
             "framed",
         ]
+
+
+class InquirySerializer(serializers.ModelSerializer):
+    """Сериализатор запроса о покупке."""
+
+    class Meta:
+        """Настройки сериализатора."""
+
+        model = Inquiry
+        fields = ["id", "artwork", "message", "created_at"]
