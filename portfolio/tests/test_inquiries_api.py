@@ -1,0 +1,113 @@
+"""API-тесты запросов о покупке."""
+
+from django.contrib.auth import get_user_model
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from portfolio.models import Artwork, Inquiry, Technique
+
+
+class InquiryAPITests(APITestCase):
+    """Проверка создания и просмотра личных запросов."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Подготавливает пользователей и художественные работы."""
+        user_model = get_user_model()
+
+        cls.anna = user_model.objects.create_user(username="anna")
+        cls.boris = user_model.objects.create_user(username="boris")
+
+        technique = Technique.objects.create(name="Акварель")
+
+        cls.artwork_for_sale = Artwork.objects.create(
+            title="Морской пейзаж",
+            technique=technique,
+            for_sale=True,
+            year=2024,
+            price="5000.00",
+            framed=True,
+        )
+
+        cls.artwork_not_for_sale = Artwork.objects.create(
+            title="Утренний пейзаж",
+            technique=technique,
+            for_sale=False,
+            year=2025,
+            framed=False,
+        )
+
+    def test_create_inquiry(self):
+        """Проверяет создание запроса с правильным владельцем."""
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.post(
+            "/api/inquiries/",
+            {
+                "artwork": self.artwork_for_sale.pk,
+                "message": "Уточните условия покупки",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Inquiry.objects.count(), 1)
+
+        inquiry = Inquiry.objects.get()
+        self.assertEqual(inquiry.owner, self.anna)
+        self.assertEqual(inquiry.artwork, self.artwork_for_sale)
+        self.assertEqual(inquiry.message, "Уточните условия покупки")
+
+    def test_create_inquiry_not_for_sale(self):
+        """Проверяет запрет покупки работы из личной коллекции."""
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.post(
+            "/api/inquiries/",
+            {
+                "artwork": self.artwork_not_for_sale.pk,
+                "message": "Уточните условия покупки",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("artwork", response.data)
+        self.assertEqual(Inquiry.objects.count(), 0)
+
+    def test_create_inquiry_without_authentication(self):
+        """Проверяет запрет создания запроса без авторизации."""
+        response = self.client.post(
+            "/api/inquiries/",
+            {
+                "artwork": self.artwork_for_sale.pk,
+                "message": "Уточните условия покупки",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Inquiry.objects.count(), 0)
+
+    def test_list_only_own_inquiries(self):
+        """Проверяет изоляцию личных запросов пользователей."""
+        anna_inquiry = Inquiry.objects.create(
+            artwork=self.artwork_for_sale,
+            owner=self.anna,
+            message="Запрос Анны",
+        )
+
+        Inquiry.objects.create(
+            artwork=self.artwork_for_sale,
+            owner=self.boris,
+            message="Запрос Бориса",
+        )
+
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.get("/api/inquiries/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], anna_inquiry.pk)
+        self.assertEqual(Inquiry.objects.count(), 2)
