@@ -111,3 +111,71 @@ class InquiryAPITests(APITestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["id"], anna_inquiry.pk)
         self.assertEqual(Inquiry.objects.count(), 2)
+
+    def test_inquiries_for_same_technique(self):
+        """Проверяет запросы на две работы одной техники."""
+        self.assertEqual(
+            self.artwork_for_sale.technique_id,
+            self.artwork_not_for_sale.technique_id,
+        )
+
+        self.client.force_authenticate(user=self.anna)
+
+        payload = {
+            "artwork": self.artwork_for_sale.pk,
+            "message": "Уточните условия покупки",
+        }
+
+        successful_response = self.client.post(
+            "/api/inquiries/", payload, format="json"
+        )
+
+        self.assertEqual(
+            successful_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        payload["artwork"] = self.artwork_not_for_sale.pk
+
+        failed_response = self.client.post(
+            "/api/inquiries/", payload, format="json"
+        )
+
+        self.assertEqual(
+            failed_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn("artwork", failed_response.data)
+        self.assertEqual(Inquiry.objects.count(), 1)
+
+        inquiry = Inquiry.objects.get()
+        self.assertEqual(inquiry.artwork, self.artwork_for_sale)
+        self.assertEqual(inquiry.owner, self.anna)
+        self.assertEqual(inquiry.message, "Уточните условия покупки")
+
+    def test_collection_artwork_visible_but_not_for_sale(self):
+        """Проверяет видимость работы и запрет запроса о покупке."""
+        response = self.client.get(
+            f"/api/artworks/{self.artwork_not_for_sale.pk}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["id"], self.artwork_not_for_sale.pk
+        )
+        self.assertFalse(response.data["for_sale"])
+
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.post(
+            "/api/inquiries/",
+            {
+                "artwork": self.artwork_not_for_sale.pk,
+                "message": "Уточните условия покупки",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("artwork", response.data)
+        self.assertEqual(Inquiry.objects.count(), 0)
