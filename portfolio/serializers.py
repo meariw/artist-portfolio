@@ -41,3 +41,11 @@ class InquirySerializer(serializers.ModelSerializer):
 
         model = Inquiry
         fields = ["id", "artwork", "message", "created_at"]
+
+    def validate_artwork(self, value):
+        """Проверяет доступность работы для покупки."""
+        if not value.for_sale:
+            raise serializers.ValidationError(
+                "Эта работа не выставлена на продажу."
+            )
+        return value
