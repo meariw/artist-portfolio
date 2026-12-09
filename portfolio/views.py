@@ -6,7 +6,7 @@ from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from .models import Artwork, Inquiry, Technique
 from .serializers import ArtworkSerializer, InquirySerializer, TechniqueSerializer
-
+from .pagination import ArtworkPagination
 
 class TechniqueViewSet(ReadOnlyModelViewSet):
     """Просмотр техник."""
@@ -20,6 +20,7 @@ class ArtworkViewSet(ReadOnlyModelViewSet):
 
     queryset = Artwork.objects.all()
     serializer_class = ArtworkSerializer
+    pagination_class = ArtworkPagination
 
 
 class InquiryViewSet(
