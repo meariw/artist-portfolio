@@ -2,6 +2,7 @@ asgiref==3.13.0
 astroid==4.4.0
 dill==0.4.1
 Django==5.2.20
+django-filter==26.2
 djangorestframework==3.18.3
 isort==9.0.2
 mccabe==0.7.0

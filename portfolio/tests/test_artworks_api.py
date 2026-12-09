@@ -69,3 +69,104 @@ class ArtworkAPITests(APITestCase):
             first_results[-1]["id"],
             second_results[0]["id"],
         )
+
+
+class ArtworkFilterTests(APITestCase):
+    """Проверка фильтрации художественных работ."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Создаёт работы с различными характеристиками."""
+        watercolor = Technique.objects.create(name="Акварель")
+        oil = Technique.objects.create(name="Масло")
+
+        cls.first = Artwork.objects.create(
+            title="Морской пейзаж",
+            technique=watercolor,
+            year=2025,
+            price="5000.00",
+            framed=True,
+            for_sale=True,
+        )
+
+        cls.second = Artwork.objects.create(
+            title="Утренний пейзаж",
+            technique=watercolor,
+            year=2024,
+            framed=False,
+            for_sale=False,
+        )
+
+        cls.third = Artwork.objects.create(
+            title="Натюрморт",
+            technique=oil,
+            year=2025,
+            price="60000.00",
+            framed=True,
+            for_sale=True,
+        )
+
+    def assert_filter_result(self, params, expected_ids):
+        """Проверяет статус ответа и идентификаторы работ."""
+        response = self.client.get("/api/artworks/", params)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], len(expected_ids))
+
+        actual_ids = [
+            item["id"] for item in response.data["results"]
+        ]
+
+        self.assertCountEqual(actual_ids, expected_ids)
+
+    def test_filter_by_technique(self):
+        """Проверяет фильтрацию по технике."""
+        self.assert_filter_result(
+            {"technique": self.first.technique_id},
+            [self.first.pk, self.second.pk],
+        )
+
+    def test_filter_by_year(self):
+        """Проверяет фильтрацию по году."""
+        self.assert_filter_result(
+            {"year": 2025},
+            [self.first.pk, self.third.pk],
+        )
+
+    def test_filter_by_price(self):
+        """Проверяет ограничение максимальной цены."""
+        self.assert_filter_result(
+            {"price_max": 50000},
+            [self.first.pk],
+        )
+
+    def test_filter_by_framed(self):
+        """Проверяет фильтрацию по наличию рамы."""
+        self.assert_filter_result(
+            {"framed": "true"},
+            [self.first.pk, self.third.pk],
+        )
+
+    def test_filter_by_for_sale(self):
+        """Проверяет фильтрацию по статусу продажи."""
+        self.assert_filter_result(
+            {"for_sale": "true"},
+            [self.first.pk, self.third.pk],
+        )
+
+    def test_combined_filters(self):
+        """Проверяет комбинацию двух фильтров."""
+        self.assert_filter_result(
+            {
+                "technique": self.first.technique_id,
+                "framed": "true",
+            },
+            [self.first.pk],
+        )
+
+    def test_empty_filter_result(self):
+        """Проверяет отсутствие подходящих работ."""
+        self.assert_filter_result(
+            {"technique": 99999},
+            [],
+        )

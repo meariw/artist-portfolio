@@ -1,12 +1,15 @@
 """Представления API портфолио."""
 
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
+from .filters import ArtworkFilter
 from .models import Artwork, Inquiry, Technique
-from .serializers import ArtworkSerializer, InquirySerializer, TechniqueSerializer
 from .pagination import ArtworkPagination
+from .serializers import ArtworkSerializer, InquirySerializer, TechniqueSerializer
+
 
 class TechniqueViewSet(ReadOnlyModelViewSet):
     """Просмотр техник."""
@@ -21,6 +24,8 @@ class ArtworkViewSet(ReadOnlyModelViewSet):
     queryset = Artwork.objects.all()
     serializer_class = ArtworkSerializer
     pagination_class = ArtworkPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = ArtworkFilter
 
 
 class InquiryViewSet(

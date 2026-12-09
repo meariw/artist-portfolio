@@ -81,3 +81,32 @@ GET /api/artworks/?page=2
 ```
 
 Ответ содержит поля count, next, previous и results.
+
+## Фильтрация каталога
+
+Для фильтрации художественных работ используется django-filter.
+
+Доступные параметры:
+
+| Параметр  | Назначение              |
+| --------- | ----------------------- |
+| technique | Идентификатор техники   |
+| year      | Год создания работы     |
+| price_max | Максимальная цена       |
+| framed    | Наличие рамы            |
+| for_sale  | Доступность для покупки |
+
+Примеры запросов:
+
+```text
+GET /api/artworks/?technique=2
+GET /api/artworks/?year=2025
+GET /api/artworks/?price_max=50000
+GET /api/artworks/?framed=true
+GET /api/artworks/?for_sale=true
+GET /api/artworks/?technique=2&framed=true
+GET /api/artworks/?technique=99999
+```
+
+Фильтры можно комбинировать. Если подходящих работ нет,
+сервер возвращает HTTP 200 и пустой список в поле results.

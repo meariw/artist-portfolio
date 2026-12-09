@@ -114,6 +114,24 @@ class InquiryAPITests(APITestCase):
 
     def test_inquiries_for_same_technique(self):
         """Проверяет запросы на две работы одной техники."""
+        response = self.client.get(
+            "/api/artworks/",
+            {"technique": self.artwork_for_sale.technique_id},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        artwork_ids = [
+            item["id"] for item in response.data["results"]
+        ]
+
+        self.assertCountEqual(
+            artwork_ids,
+            [
+                self.artwork_for_sale.pk,
+                self.artwork_not_for_sale.pk,
+            ],
+        )
         self.assertEqual(
             self.artwork_for_sale.technique_id,
             self.artwork_not_for_sale.technique_id,
