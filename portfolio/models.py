@@ -3,6 +3,7 @@
 
 from django.conf import settings
 from django.db import models
+from simple_history.models import HistoricalRecords
 
 
 class Technique(models.Model):
@@ -41,6 +42,7 @@ class Artwork(models.Model):
         blank=True,
     )
     framed = models.BooleanField("Оформлена в раму", default=False)
+    history = HistoricalRecords()
 
     class Meta:
         """Настройки модели художественной работы."""
