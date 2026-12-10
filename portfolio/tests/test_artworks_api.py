@@ -170,3 +170,60 @@ class ArtworkFilterTests(APITestCase):
             {"technique": 99999},
             [],
         )
+
+
+class ArtworkSearchTests(APITestCase):
+    """Проверка поиска художественных работ по названию."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Создаёт работы для проверки поиска."""
+        technique = Technique.objects.create(name="Акварель")
+
+        cls.first = Artwork.objects.create(
+            title="Морской пейзаж",
+            technique=technique,
+            year=2024,
+        )
+
+        cls.second = Artwork.objects.create(
+            title="Лесной пейзаж",
+            technique=technique,
+            year=2025,
+        )
+
+        Artwork.objects.create(
+            title="Натюрморт",
+            technique=technique,
+            year=2025,
+        )
+
+    def test_search_by_title(self):
+        """Проверяет поиск по части названия работы."""
+        response = self.client.get(
+            "/api/artworks/",
+            {"search": "пейзаж"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+
+        actual_ids = [
+            item["id"] for item in response.data["results"]
+        ]
+
+        self.assertCountEqual(
+            actual_ids,
+            [self.first.pk, self.second.pk],
+        )
+
+    def test_search_without_matches(self):
+        """Проверяет поиск без подходящих результатов."""
+        response = self.client.get(
+            "/api/artworks/",
+            {"search": "несуществующая работа"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 0)
+        self.assertEqual(response.data["results"], [])
