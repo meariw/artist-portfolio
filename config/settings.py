@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'portfolio.apps.PortfolioConfig',
     'django_filters',
     'simple_history',
+    'import_export',
 ]
 
 MIDDLEWARE = [
