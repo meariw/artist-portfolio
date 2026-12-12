@@ -197,3 +197,103 @@ class InquiryAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("artwork", response.data)
         self.assertEqual(Inquiry.objects.count(), 0)
+
+    def test_list_without_authentication(self):
+        """Проверяет запрет просмотра запросов без входа."""
+        response = self.client.get("/api/inquiries/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_delete_without_authentication(self):
+        """Проверяет запрет удаления запроса без входа."""
+        inquiry = Inquiry.objects.create(
+            artwork=self.artwork_for_sale,
+            owner=self.anna,
+            message="Запрос Анны",
+        )
+
+        response = self.client.delete(
+            f"/api/inquiries/{inquiry.pk}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertTrue(
+            Inquiry.objects.filter(pk=inquiry.pk).exists()
+        )
+
+    def test_delete_own_inquiry(self):
+        """Проверяет удаление собственного запроса."""
+        inquiry = Inquiry.objects.create(
+            artwork=self.artwork_for_sale,
+            owner=self.anna,
+            message="Запрос Анны",
+        )
+
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.delete(
+            f"/api/inquiries/{inquiry.pk}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        self.assertFalse(
+            Inquiry.objects.filter(pk=inquiry.pk).exists()
+        )
+
+    def test_delete_another_users_inquiry(self):
+        """Проверяет запрет удаления чужого запроса."""
+        inquiry = Inquiry.objects.create(
+            artwork=self.artwork_for_sale,
+            owner=self.boris,
+            message="Запрос Бориса",
+        )
+
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.delete(
+            f"/api/inquiries/{inquiry.pk}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        inquiry.refresh_from_db()
+
+        self.assertEqual(Inquiry.objects.count(), 1)
+        self.assertEqual(inquiry.owner, self.boris)
+        self.assertEqual(inquiry.message, "Запрос Бориса")
+        self.assertEqual(inquiry.artwork, self.artwork_for_sale)
+
+    def test_cannot_override_inquiry_owner(self):
+        """Проверяет невозможность подмены владельца запроса."""
+        self.client.force_authenticate(user=self.anna)
+
+        response = self.client.post(
+            "/api/inquiries/",
+            {
+                "artwork": self.artwork_for_sale.pk,
+                "message": "Запрос о покупке",
+                "owner": self.boris.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+        self.assertEqual(Inquiry.objects.count(), 1)
+
+        inquiry = Inquiry.objects.get()
+        self.assertEqual(inquiry.owner, self.anna)
