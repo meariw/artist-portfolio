@@ -1,4 +1,5 @@
 """Представления API портфолио."""
+# pylint: disable=too-many-ancestors
 
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins
