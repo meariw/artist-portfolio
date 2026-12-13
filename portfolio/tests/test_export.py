@@ -1,17 +1,35 @@
 """Тесты экспорта художественных работ в Excel."""
 
+from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
+from django.utils import timezone
 from import_export.formats.base_formats import XLSX
 from openpyxl import load_workbook
 
-from portfolio.admin import ArtworkAdmin
-from portfolio.models import Artwork, Technique
-from portfolio.resources import ArtworkResource
+from portfolio.admin import ArtworkAdmin, InquiryAdmin
+from portfolio.models import Artwork, Inquiry, Technique
+from portfolio.resources import (
+    ArtworkResource,
+    InquiryResource,
+    PriceListResource,
+)
+
+
+def export_rows(resource, queryset):
+    """Возвращает строки сформированного файла XLSX."""
+    dataset = resource.export(queryset=queryset)
+    content = XLSX().export_data(dataset)
+
+    workbook = load_workbook(BytesIO(content))
+    rows = list(workbook.active.values)
+    workbook.close()
+
+    return rows
 
 
 class ArtworkExportTests(TestCase):
@@ -44,22 +62,22 @@ class ArtworkExportTests(TestCase):
             for_sale=False,
         )
 
-    def test_artwork_export(self):
-        """Проверяет строки и значения выгруженного каталога."""
+    def get_export_queryset(self):
+        """Получает выборку административной панели."""
         request = RequestFactory().get(
             "/admin/portfolio/artwork/export/"
         )
         request.user = self.user
 
         artwork_admin = ArtworkAdmin(Artwork, admin.site)
-        queryset = artwork_admin.get_export_queryset(request)
+        return artwork_admin.get_export_queryset(request)
 
-        dataset = ArtworkResource().export(queryset=queryset)
-        content = XLSX().export_data(dataset)
-
-        workbook = load_workbook(BytesIO(content))
-        rows = list(workbook.active.values)
-        workbook.close()
+    def test_artwork_export(self):
+        """Проверяет строки и значения выгруженного каталога."""
+        rows = export_rows(
+            ArtworkResource(),
+            self.get_export_queryset(),
+        )
 
         self.assertEqual(
             rows[0],
@@ -93,14 +111,10 @@ class ArtworkExportTests(TestCase):
 
     def test_empty_artwork_export(self):
         """Проверяет выгрузку без записей."""
-        dataset = ArtworkResource().export(
-            queryset=Artwork.objects.none()
+        rows = export_rows(
+            ArtworkResource(),
+            Artwork.objects.none(),
         )
-        content = XLSX().export_data(dataset)
-
-        workbook = load_workbook(BytesIO(content))
-        rows = list(workbook.active.values)
-        workbook.close()
 
         self.assertEqual(len(rows), 1)
         self.assertEqual(
@@ -113,5 +127,162 @@ class ArtworkExportTests(TestCase):
                 "price",
                 "framed",
                 "for_sale",
+            ),
+        )
+
+    def test_price_list_export(self):
+        """Проверяет состав и значения прайс-листа."""
+        rows = export_rows(
+            PriceListResource(),
+            self.get_export_queryset(),
+        )
+
+        self.assertEqual(
+            rows[0],
+            (
+                "Название",
+                "Техника",
+                "Год создания",
+                "Цена",
+                "В раме",
+            ),
+        )
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1][0], self.first.title)
+        self.assertEqual(rows[1][1], "Акварель")
+        self.assertEqual(int(rows[1][2]), self.first.year)
+        self.assertEqual(
+            Decimal(str(rows[1][3])),
+            self.first.price,
+        )
+        self.assertEqual(rows[1][4], "Да")
+
+    def test_empty_price_list_export(self):
+        """Проверяет прайс-лист при отсутствии продаваемых работ."""
+        self.first.for_sale = False
+        self.first.save()
+
+        rows = export_rows(
+            PriceListResource(),
+            self.get_export_queryset(),
+        )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            rows[0],
+            (
+                "Название",
+                "Техника",
+                "Год создания",
+                "Цена",
+                "В раме",
+            ),
+        )
+
+
+class InquiryExportTests(TestCase):
+    """Проверка выгрузки запросов за последние 30 дней."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Создаёт сотрудника, работу и запросы."""
+        user_model = get_user_model()
+
+        cls.user = user_model.objects.create_superuser(
+            username="manager",
+            password="TestPassword123",
+        )
+
+        customer = user_model.objects.create_user(
+            username="anna",
+        )
+
+        technique = Technique.objects.create(name="Масло")
+
+        artwork = Artwork.objects.create(
+            title="Натюрморт",
+            technique=technique,
+            year=2025,
+            price=15000,
+            for_sale=True,
+        )
+
+        cls.recent = Inquiry.objects.create(
+            artwork=artwork,
+            owner=customer,
+            message="Хочу приобрести натюрморт.",
+        )
+
+        cls.old = Inquiry.objects.create(
+            artwork=artwork,
+            owner=customer,
+            message="Старый запрос.",
+        )
+
+        Inquiry.objects.filter(pk=cls.old.pk).update(
+            created_at=timezone.now() - timedelta(days=31)
+        )
+
+    def get_export_queryset(self):
+        """Получает выборку запросов административной панели."""
+        request = RequestFactory().get(
+            "/admin/portfolio/inquiry/export/"
+        )
+        request.user = self.user
+
+        inquiry_admin = InquiryAdmin(Inquiry, admin.site)
+        return inquiry_admin.get_export_queryset(request)
+
+    def test_recent_inquiries_export(self):
+        """Проверяет состав и значения выгруженных запросов."""
+        rows = export_rows(
+            InquiryResource(),
+            self.get_export_queryset(),
+        )
+
+        self.assertEqual(
+            rows[0],
+            (
+                "Номер запроса",
+                "Пользователь",
+                "Работа",
+                "Сообщение",
+                "Дата создания",
+            ),
+        )
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(int(rows[1][0]), self.recent.pk)
+        self.assertEqual(rows[1][1], "anna")
+        self.assertEqual(rows[1][2], "Натюрморт")
+        self.assertEqual(rows[1][3], self.recent.message)
+        self.assertEqual(
+            rows[1][4],
+            timezone.localtime(
+                self.recent.created_at
+            ).strftime("%d.%m.%Y"),
+        )
+
+    def test_empty_recent_inquiries_export(self):
+        """Проверяет выгрузку при отсутствии недавних запросов."""
+        Inquiry.objects.all().update(
+            created_at=timezone.now() - timedelta(days=31)
+        )
+
+        rows = export_rows(
+            InquiryResource(),
+            self.get_export_queryset(),
+        )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            rows[0],
+            (
+                "Номер запроса",
+                "Пользователь",
+                "Работа",
+                "Сообщение",
+                "Дата создания",
             ),
         )

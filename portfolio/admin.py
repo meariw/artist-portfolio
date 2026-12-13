@@ -1,13 +1,20 @@
 """Регистрация моделей в административной панели."""
 
+from datetime import timedelta
+
 from django.contrib import admin
 from django.db.models import Count
+from django.utils import timezone
 from import_export.admin import ExportMixin
 from import_export.formats.base_formats import XLSX
 from simple_history.admin import SimpleHistoryAdmin
 
 from .models import Artwork, Inquiry, Technique
-from .resources import ArtworkResource
+from .resources import (
+    ArtworkResource,
+    InquiryResource,
+    PriceListResource,
+)
 
 
 class InquiryInline(admin.TabularInline):
@@ -25,7 +32,10 @@ class InquiryInline(admin.TabularInline):
 class ArtworkAdmin(ExportMixin, SimpleHistoryAdmin):
     """Администрирование и экспорт художественных работ."""
 
-    resource_classes = [ArtworkResource]
+    resource_classes = [
+        ArtworkResource,
+        PriceListResource,
+    ]
     formats = [XLSX]
 
     list_display = (
@@ -85,5 +95,35 @@ class ArtworkAdmin(ExportMixin, SimpleHistoryAdmin):
         ).select_related("technique")
 
 
+@admin.register(Inquiry)
+class InquiryAdmin(ExportMixin, admin.ModelAdmin):
+    """Администрирование и экспорт запросов о покупке."""
+
+    resource_classes = [InquiryResource]
+    formats = [XLSX]
+
+    list_display = (
+        "id",
+        "artwork",
+        "owner",
+        "created_at",
+    )
+
+    search_fields = (
+        "artwork__title",
+        "owner__username",
+    )
+
+    date_hierarchy = "created_at"
+
+    def get_export_queryset(self, request):
+        """Возвращает запросы за последние 30 дней."""
+        date_from = timezone.now() - timedelta(days=30)
+
+        return super().get_export_queryset(request).filter(
+            created_at__gte=date_from,
+            created_at__lte=timezone.now(),
+        ).select_related("artwork", "owner")
+
+
 admin.site.register(Technique)
-admin.site.register(Inquiry)
