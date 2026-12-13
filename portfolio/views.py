@@ -2,12 +2,14 @@
 # pylint: disable=too-many-ancestors
 
 from django.db.models.deletion import ProtectedError
+from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import mixins, status
+from rest_framework import generics, mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import (
+    AllowAny,
     DjangoModelPermissionsOrAnonReadOnly,
     IsAuthenticated,
 )
@@ -29,6 +31,23 @@ class TechniqueViewSet(ReadOnlyModelViewSet):
 
     queryset = Technique.objects.all()
     serializer_class = TechniqueSerializer
+
+
+class TechniqueArtworksView(generics.ListAPIView):
+    """Просмотр работ выбранной художественной техники."""
+
+    serializer_class = ArtworkSerializer
+    permission_classes = [AllowAny]
+    pagination_class = ArtworkPagination
+
+    def get_queryset(self):
+        """Отбирает работы по идентификатору техники из адреса."""
+        technique = get_object_or_404(
+            Technique,
+            pk=self.kwargs["technique_id"],
+        )
+
+        return Artwork.objects.filter(technique=technique)
 
 
 class ArtworkViewSet(ModelViewSet):
@@ -53,8 +72,20 @@ class ArtworkViewSet(ModelViewSet):
 
     @action(methods=["GET"], detail=False, url_path="for-sale")
     def for_sale(self, request):
-        """Возвращает работы, выставленные на продажу."""
+        """Возвращает работы на продажу с учётом минимального года."""
         queryset = self.get_queryset().filter(for_sale=True)
+
+        year_min = request.query_params.get("year_min")
+
+        if year_min is not None:
+            try:
+                year_min = int(year_min)
+            except ValueError as error:
+                raise ValidationError({
+                    "year_min": "Год должен быть целым числом."
+                }) from error
+
+            queryset = queryset.filter(year__gte=year_min)
 
         page = self.paginate_queryset(queryset)
         if page is not None:
