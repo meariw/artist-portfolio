@@ -32,6 +32,24 @@ class ArtworkSerializer(serializers.ModelSerializer):
             "framed",
         ]
 
+    def validate(self, attrs):
+        """Проверяет сочетание цены и признака продажи."""
+        for_sale = attrs.get(
+            "for_sale",
+            getattr(self.instance, "for_sale", False),
+        )
+        price = attrs.get(
+            "price",
+            getattr(self.instance, "price", None),
+        )
+
+        if for_sale and (price is None or price <= 0):
+            raise serializers.ValidationError({
+                "price": "Цена продаваемой работы должна быть положительной."
+            })
+
+        return attrs
+
 
 class InquirySerializer(serializers.ModelSerializer):
     """Сериализатор запроса о покупке."""

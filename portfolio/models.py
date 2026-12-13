@@ -1,9 +1,11 @@
-
 """Модели предметной области портфолио художника."""
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
+
+from .validators import validate_year_not_in_future
 
 
 class Technique(models.Model):
@@ -33,7 +35,10 @@ class Artwork(models.Model):
         verbose_name="Техника",
     )
     for_sale = models.BooleanField("Продаётся", default=False)
-    year = models.PositiveSmallIntegerField("Год создания")
+    year = models.PositiveSmallIntegerField(
+        "Год создания",
+        validators=[validate_year_not_in_future],
+    )
     price = models.DecimalField(
         "Цена",
         max_digits=10,
@@ -50,6 +55,26 @@ class Artwork(models.Model):
         verbose_name = "Работа"
         verbose_name_plural = "Работы"
         ordering = ["title", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(for_sale=False)
+                    | models.Q(price__isnull=False, price__gt=0)
+                ),
+                name="artwork_positive_sale_price",
+            ),
+        ]
+
+    def clean(self):
+        """Проверяет цену продаваемой работы."""
+        super().clean()
+
+        if self.for_sale and (
+            self.price is None or self.price <= 0
+        ):
+            raise ValidationError({
+                "price": "Цена продаваемой работы должна быть положительной."
+            })
 
     def __str__(self):
         return self.title

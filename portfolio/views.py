@@ -1,13 +1,22 @@
 """Представления API портфолио."""
 # pylint: disable=too-many-ancestors
 
+from django.db.models.deletion import ProtectedError
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import SearchFilter
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import (
+    DjangoModelPermissionsOrAnonReadOnly,
+    IsAuthenticated,
+)
 from rest_framework.response import Response
-from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
+from rest_framework.viewsets import (
+    GenericViewSet,
+    ModelViewSet,
+    ReadOnlyModelViewSet,
+)
 
 from .filters import ArtworkFilter
 from .models import Artwork, Inquiry, Technique
@@ -22,15 +31,25 @@ class TechniqueViewSet(ReadOnlyModelViewSet):
     serializer_class = TechniqueSerializer
 
 
-class ArtworkViewSet(ReadOnlyModelViewSet):
-    """Просмотр художественных работ."""
+class ArtworkViewSet(ModelViewSet):
+    """Просмотр и управление художественными работами."""
 
     queryset = Artwork.objects.all()
     serializer_class = ArtworkSerializer
+    permission_classes = [DjangoModelPermissionsOrAnonReadOnly]
     pagination_class = ArtworkPagination
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_class = ArtworkFilter
     search_fields = ["title"]
+
+    def perform_destroy(self, instance):
+        """Удаляет работу при отсутствии связанных запросов."""
+        try:
+            instance.delete()
+        except ProtectedError as error:
+            raise ValidationError({
+                "detail": "Нельзя удалить работу со связанными запросами."
+            }) from error
 
     @action(methods=["GET"], detail=False, url_path="for-sale")
     def for_sale(self, request):
