@@ -3,7 +3,7 @@
 
 from django.db.models.deletion import ProtectedError
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import mixins
+from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import SearchFilter
@@ -63,6 +63,31 @@ class ArtworkViewSet(ModelViewSet):
 
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
+
+    @action(
+        methods=["POST"],
+        detail=True,
+        url_path="create-inquiries",
+        permission_classes=[IsAuthenticated],
+        serializer_class=InquirySerializer,
+    )
+    def create_inquiries(self, request, **kwargs):
+        """Создаёт запрос о покупке выбранной работы."""
+        artwork = self.get_object()
+
+        serializer = self.get_serializer(
+            data={
+                "artwork": artwork.pk,
+                "message": request.data.get("message"),
+            }
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save(owner=request.user)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class InquiryViewSet(
