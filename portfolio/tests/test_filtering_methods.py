@@ -4,6 +4,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from portfolio.models import Artwork, Technique
+from .helpers import assert_artwork_results
 
 
 class FilteringMethodsTests(APITestCase):
@@ -49,14 +50,7 @@ class FilteringMethodsTests(APITestCase):
 
     def assert_result(self, response, expected_ids):
         """Проверяет статус ответа и состав полученной выборки."""
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["count"], len(expected_ids))
-
-        actual_ids = [
-            item["id"] for item in response.data["results"]
-        ]
-
-        self.assertCountEqual(actual_ids, expected_ids)
+        assert_artwork_results(self, response, expected_ids)
 
     def test_filter_by_path(self):
         """Проверяет фильтрацию по аргументу пути."""

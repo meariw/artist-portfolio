@@ -4,6 +4,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from portfolio.models import Artwork, Technique
+from .helpers import assert_artwork_results
 
 
 class ArtworkAPITests(APITestCase):
@@ -109,15 +110,7 @@ class ArtworkFilterTests(APITestCase):
     def assert_filter_result(self, params, expected_ids):
         """Проверяет статус ответа и идентификаторы работ."""
         response = self.client.get("/api/artworks/", params)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["count"], len(expected_ids))
-
-        actual_ids = [
-            item["id"] for item in response.data["results"]
-        ]
-
-        self.assertCountEqual(actual_ids, expected_ids)
+        assert_artwork_results(self, response, expected_ids)
 
     def test_filter_by_technique(self):
         """Проверяет фильтрацию по технике."""
