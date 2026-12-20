@@ -15,7 +15,7 @@ class ArtworkAPITests(APITestCase):
         """Создаёт технику и 11 художественных работ."""
         technique = Technique.objects.create(name="Акварель")
 
-        for number in range(1, 10):
+        for number in range(9, 0, -1):
             Artwork.objects.create(
                 title=f"Работа {number}",
                 technique=technique,
@@ -28,6 +28,24 @@ class ArtworkAPITests(APITestCase):
                 technique=technique,
                 year=2025,
             )
+
+    def test_artwork_detail(self):
+        """Проверяет доступ гостя к карточке и неизвестный id."""
+        artwork = Artwork.objects.first()
+
+        response = self.client.get(
+            f"/api/artworks/{artwork.pk}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["id"], artwork.pk)
+
+        response = self.client.get("/api/artworks/99999/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
 
     def test_artwork_pagination(self):
         """Проверяет размер страниц и постоянный порядок работ."""
@@ -137,8 +155,13 @@ class ArtworkFilterTests(APITestCase):
     def test_filter_by_price(self):
         """Проверяет ограничение максимальной цены."""
         self.assert_filter_result(
-            {"price_max": 50000},
+            {"price_max": 5000},
             [self.first.pk],
+        )
+
+        self.assert_filter_result(
+            {"price_max": "4999.99"},
+            [],
         )
 
     def test_filter_by_framed(self):

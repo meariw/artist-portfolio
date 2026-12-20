@@ -228,11 +228,17 @@ class InquiryAPITests(APITestCase):
         )
 
     def test_delete_own_inquiry(self):
-        """Проверяет удаление собственного запроса."""
+        """Проверяет удаление своего запроса без удаления чужого."""
         inquiry = Inquiry.objects.create(
             artwork=self.artwork_for_sale,
             owner=self.anna,
             message="Запрос Анны",
+        )
+
+        other = Inquiry.objects.create(
+            artwork=self.artwork_for_sale,
+            owner=self.boris,
+            message="Запрос Бориса",
         )
 
         self.client.force_authenticate(user=self.anna)
@@ -245,9 +251,17 @@ class InquiryAPITests(APITestCase):
             response.status_code,
             status.HTTP_204_NO_CONTENT,
         )
+
         self.assertFalse(
             Inquiry.objects.filter(pk=inquiry.pk).exists()
         )
+
+        other.refresh_from_db()
+
+        self.assertEqual(Inquiry.objects.count(), 1)
+        self.assertEqual(other.owner, self.boris)
+        self.assertEqual(other.artwork, self.artwork_for_sale)
+        self.assertEqual(other.message, "Запрос Бориса")
 
     def test_delete_another_users_inquiry(self):
         """Проверяет запрет удаления чужого запроса."""

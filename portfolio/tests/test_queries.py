@@ -56,6 +56,14 @@ class ArtworkQueriesTests(TestCase):
             framed=True,
         )
 
+        Artwork.objects.create(
+            title="Новая работа из коллекции без рамы",
+            technique=cls.technique,
+            year=current_year,
+            for_sale=False,
+            framed=False,
+        )
+
         cls.other = Artwork.objects.create(
             title="Другая техника",
             technique=other_technique,

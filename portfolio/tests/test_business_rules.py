@@ -24,8 +24,14 @@ class BusinessRulesTests(APITestCase):
             username="manager",
             is_staff=True,
         )
+
         cls.user = user_model.objects.create_user(
             username="anna",
+        )
+
+        cls.staff = user_model.objects.create_user(
+            username="staff",
+            is_staff=True,
         )
 
         permissions = Permission.objects.filter(
@@ -87,6 +93,23 @@ class BusinessRulesTests(APITestCase):
         self.assertEqual(artwork.price, Decimal("5000.00"))
         self.assertTrue(artwork.for_sale)
 
+    def test_minimum_sale_price(self):
+        """Разрешает минимальную положительную цену."""
+        self.payload["price"] = "0.01"
+
+        response = self.client.post(
+            "/api/artworks/",
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Artwork.objects.count(), 2)
+
+        artwork = Artwork.objects.get(pk=response.data["id"])
+        self.assertEqual(artwork.price, Decimal("0.01"))
+        self.assertTrue(artwork.for_sale)
+
     def test_future_year(self):
         """Запрещает год создания в будущем."""
         self.payload["year"] = date.today().year + 1
@@ -98,6 +121,12 @@ class BusinessRulesTests(APITestCase):
             with self.subTest(price=price):
                 self.payload["price"] = price
                 self.assert_invalid_creation("price")
+
+    def test_missing_sale_price(self):
+        """Запрещает создание продаваемой работы без поля цены."""
+        del self.payload["price"]
+
+        self.assert_invalid_creation("price")
 
     def test_collection_without_price(self):
         """Разрешает работу из коллекции без цены."""
@@ -130,6 +159,35 @@ class BusinessRulesTests(APITestCase):
         self.assertFalse(self.artwork.for_sale)
         self.assertIsNone(self.artwork.price)
 
+    def test_patch_remove_sale_price(self):
+        """Запрещает обнуление цены продаваемой работы."""
+        url = f"/api/artworks/{self.artwork.pk}/"
+
+        response = self.client.patch(
+            url,
+            {"for_sale": True, "price": "5000.00"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        before = list(Artwork.objects.values())
+
+        for price in (None, "0.00", "-1.00"):
+            with self.subTest(price=price):
+                response = self.client.patch(
+                    url,
+                    {"price": price},
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("price", response.data)
+                self.assertEqual(
+                    list(Artwork.objects.values()),
+                    before,
+                )
+
     def test_guest_cannot_create(self):
         """Запрещает гостю создавать работы."""
         self.client.force_authenticate(user=None)
@@ -155,6 +213,33 @@ class BusinessRulesTests(APITestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(Artwork.objects.count(), 1)
+
+    def test_users_without_permissions_cannot_write(self):
+        """Запрещает запись пользователям без разрешений."""
+        before = list(Artwork.objects.values())
+
+        for user in (None, self.user, self.staff):
+            self.client.force_authenticate(user=user)
+
+            for method in ("post", "put", "patch", "delete"):
+                with self.subTest(user=user, method=method):
+                    url = (
+                        "/api/artworks/"
+                        if method == "post"
+                        else f"/api/artworks/{self.artwork.pk}/"
+                    )
+
+                    response = getattr(self.client, method)(
+                        url,
+                        self.payload,
+                        format="json",
+                    )
+
+                    self.assertEqual(response.status_code, 403)
+                    self.assertEqual(
+                        list(Artwork.objects.values()),
+                        before,
+                    )
 
     def test_model_validation(self):
         """Проверяет валидацию цены на уровне модели."""
