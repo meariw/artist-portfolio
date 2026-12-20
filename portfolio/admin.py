@@ -9,6 +9,7 @@ from import_export.admin import ExportMixin
 from import_export.formats.base_formats import XLSX
 from simple_history.admin import SimpleHistoryAdmin
 
+from .forms import InquiryAdminForm
 from .models import Artwork, Inquiry, Technique
 from .resources import (
     ArtworkResource,
@@ -99,6 +100,7 @@ class ArtworkAdmin(ExportMixin, SimpleHistoryAdmin):
 class InquiryAdmin(ExportMixin, admin.ModelAdmin):
     """Администрирование и экспорт запросов о покупке."""
 
+    form = InquiryAdminForm
     resource_classes = [InquiryResource]
     formats = [XLSX]
 

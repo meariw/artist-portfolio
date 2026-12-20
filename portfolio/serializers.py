@@ -4,6 +4,8 @@ from rest_framework import serializers
 
 from .models import Artwork, Inquiry, Technique
 
+from .validators import validate_artwork_for_sale
+
 
 class TechniqueSerializer(serializers.ModelSerializer):
     """Сериализатор техники."""
@@ -62,8 +64,5 @@ class InquirySerializer(serializers.ModelSerializer):
 
     def validate_artwork(self, value):
         """Проверяет доступность работы для покупки."""
-        if not value.for_sale:
-            raise serializers.ValidationError(
-                "Эта работа не выставлена на продажу."
-            )
+        validate_artwork_for_sale(value)
         return value
