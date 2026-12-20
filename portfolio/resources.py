@@ -54,6 +54,7 @@ class PriceListResource(ArtworkResource):
     year = fields.Field(
         attribute="year",
         column_name="Год создания",
+        widget=widgets.IntegerWidget(coerce_to_string=False),
     )
     price = fields.Field(
         attribute="price",

@@ -3,10 +3,13 @@
 from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
+from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import RequestFactory, TestCase
+from django.urls import reverse
 from django.utils import timezone
 from import_export.formats.base_formats import XLSX
 from openpyxl import load_workbook
@@ -18,6 +21,25 @@ from portfolio.resources import (
     InquiryResource,
     PriceListResource,
 )
+
+
+def create_manager():
+    """Создаёт менеджера с разрешениями приложения."""
+    manager = get_user_model().objects.create_user(
+        username="manager",
+        is_staff=True,
+    )
+
+    permissions = Permission.objects.filter(
+        content_type__app_label="portfolio",
+        content_type__model__in=[
+            "technique", "artwork", "inquiry"
+        ],
+    )
+
+    manager.user_permissions.set(permissions)
+
+    return manager
 
 
 def export_rows(resource, queryset):
@@ -38,10 +60,7 @@ class ArtworkExportTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         """Создаёт сотрудника и художественные работы."""
-        cls.user = get_user_model().objects.create_superuser(
-            username="manager",
-            password="TestPassword123",
-        )
+        cls.user = create_manager()
 
         technique = Technique.objects.create(name="Акварель")
 
@@ -98,6 +117,7 @@ class ArtworkExportTests(TestCase):
         self.assertEqual(rows[1][1], self.first.title)
         self.assertEqual(rows[1][2], "Акварель")
         self.assertEqual(int(rows[1][3]), self.first.year)
+        self.assertIsInstance(rows[1][4], (int, float))
         self.assertEqual(
             Decimal(str(rows[1][4])),
             self.first.price,
@@ -151,7 +171,9 @@ class ArtworkExportTests(TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][0], self.first.title)
         self.assertEqual(rows[1][1], "Акварель")
-        self.assertEqual(int(rows[1][2]), self.first.year)
+        self.assertIsInstance(rows[1][2], int)
+        self.assertEqual(rows[1][2], self.first.year)
+        self.assertIsInstance(rows[1][3], (int, float))
         self.assertEqual(
             Decimal(str(rows[1][3])),
             self.first.price,
@@ -180,6 +202,34 @@ class ArtworkExportTests(TestCase):
             ),
         )
 
+    def test_manager_export_access(self):
+        """Проверяет доступ менеджера к форме экспорта."""
+        self.assertTrue(self.user.is_staff)
+        self.assertFalse(self.user.is_superuser)
+
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("admin:portfolio_artwork_export")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_staff_without_permissions_cannot_export(self):
+        """Запрещает экспорт сотруднику без разрешений."""
+        staff = get_user_model().objects.create_user(
+            username="staff",
+            is_staff=True,
+        )
+
+        self.client.force_login(staff)
+
+        response = self.client.get(
+            reverse("admin:portfolio_artwork_export")
+        )
+
+        self.assertEqual(response.status_code, 403)
+
 
 class InquiryExportTests(TestCase):
     """Проверка выгрузки запросов за последние 30 дней."""
@@ -189,10 +239,7 @@ class InquiryExportTests(TestCase):
         """Создаёт сотрудника, работу и запросы."""
         user_model = get_user_model()
 
-        cls.user = user_model.objects.create_superuser(
-            username="manager",
-            password="TestPassword123",
-        )
+        cls.user = create_manager()
 
         customer = user_model.objects.create_user(
             username="anna",
@@ -286,3 +333,66 @@ class InquiryExportTests(TestCase):
                 "Дата создания",
             ),
         )
+
+    def test_export_date_boundaries(self):
+        """Проверяет включение обеих границ периода."""
+        now = timezone.now()
+        date_from = now - timedelta(days=30)
+
+        cases = (
+            (date_from - timedelta(seconds=1), False),
+            (date_from, True),
+            (date_from + timedelta(seconds=1), True),
+            (now - timedelta(seconds=1), True),
+            (now, True),
+            (now + timedelta(seconds=1), False),
+        )
+
+        with patch("portfolio.admin.timezone.now", return_value=now):
+            for created_at, expected in cases:
+                with self.subTest(created_at=created_at):
+                    Inquiry.objects.filter(
+                        pk=self.recent.pk
+                    ).update(created_at=created_at)
+
+                    rows = export_rows(
+                        InquiryResource(),
+                        self.get_export_queryset(),
+                    )
+
+                    exported_ids = [
+                        int(row[0]) for row in rows[1:]
+                    ]
+
+                    self.assertEqual(
+                        exported_ids,
+                        [self.recent.pk] if expected else [],
+                    )
+
+    def test_manager_export_access(self):
+        """Проверяет доступ менеджера к экспорту запросов."""
+        self.assertTrue(self.user.is_staff)
+        self.assertFalse(self.user.is_superuser)
+
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("admin:portfolio_inquiry_export")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_staff_without_permissions_cannot_export(self):
+        """Запрещает экспорт запросов сотруднику без разрешений."""
+        staff = get_user_model().objects.create_user(
+            username="staff",
+            is_staff=True,
+        )
+
+        self.client.force_login(staff)
+
+        response = self.client.get(
+            reverse("admin:portfolio_inquiry_export")
+        )
+
+        self.assertEqual(response.status_code, 403)

@@ -89,6 +89,10 @@ class ArtworkAdmin(ExportMixin, SimpleHistoryAdmin):
         """Возвращает количество запросов о покупке."""
         return artwork.total_inquiries
 
+    def has_export_permission(self, request):
+        """Проверяет право на экспорт художественных работ."""
+        return self.has_view_permission(request)
+
     def get_export_queryset(self, request):
         """Возвращает работы для экспорта вместе с техниками."""
         return super().get_export_queryset(
@@ -118,13 +122,18 @@ class InquiryAdmin(ExportMixin, admin.ModelAdmin):
 
     date_hierarchy = "created_at"
 
+    def has_export_permission(self, request):
+        """Проверяет право на экспорт запросов о покупке."""
+        return self.has_view_permission(request)
+
     def get_export_queryset(self, request):
         """Возвращает запросы за последние 30 дней."""
-        date_from = timezone.now() - timedelta(days=30)
+        date_to = timezone.now()
+        date_from = date_to - timedelta(days=30)
 
         return super().get_export_queryset(request).filter(
             created_at__gte=date_from,
-            created_at__lte=timezone.now(),
+            created_at__lte=date_to,
         ).select_related("artwork", "owner")
 
 
