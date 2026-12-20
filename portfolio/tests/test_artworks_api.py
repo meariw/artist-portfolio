@@ -103,8 +103,16 @@ class ArtworkFilterTests(APITestCase):
             technique=oil,
             year=2025,
             price="60000.00",
-            framed=True,
+            framed=False,
             for_sale=True,
+        )
+
+        cls.fourth = Artwork.objects.create(
+            title="Зимний пейзаж",
+            technique=oil,
+            year=2024,
+            framed=True,
+            for_sale=False,
         )
 
     def assert_filter_result(self, params, expected_ids):
@@ -137,7 +145,7 @@ class ArtworkFilterTests(APITestCase):
         """Проверяет фильтрацию по наличию рамы."""
         self.assert_filter_result(
             {"framed": "true"},
-            [self.first.pk, self.third.pk],
+            [self.first.pk, self.fourth.pk],
         )
 
     def test_filter_by_for_sale(self):
@@ -162,6 +170,60 @@ class ArtworkFilterTests(APITestCase):
         self.assert_filter_result(
             {"technique": 99999},
             [],
+        )
+
+    def test_invalid_integer_filters(self):
+        """Отклоняет некорректные целочисленные параметры."""
+        for field in ("technique", "year"):
+            for value in ("abc", "2025.5", "2025.0"):
+                with self.subTest(field=field, value=value):
+                    response = self.client.get(
+                        "/api/artworks/",
+                        {field: value},
+                    )
+
+                    self.assertEqual(
+                        response.status_code,
+                        status.HTTP_400_BAD_REQUEST,
+                    )
+                    self.assertIn(field, response.data)
+
+    def test_invalid_boolean_filters(self):
+        """Отклоняет недопустимые логические параметры."""
+        for field in ("framed", "for_sale"):
+            for value in ("abc", "2", "yes"):
+                with self.subTest(field=field, value=value):
+                    response = self.client.get(
+                        "/api/artworks/",
+                        {field: value},
+                    )
+
+                    self.assertEqual(
+                        response.status_code,
+                        status.HTTP_400_BAD_REQUEST,
+                    )
+                    self.assertIn(field, response.data)
+
+    def test_boolean_filter_values(self):
+        """Проверяет допустимые значения логических фильтров."""
+        for value in ("false", "0"):
+            with self.subTest(value=value):
+                self.assert_filter_result(
+                    {"framed": value},
+                    [self.second.pk, self.third.pk],
+                )
+                self.assert_filter_result(
+                    {"for_sale": value},
+                    [self.second.pk, self.fourth.pk],
+                )
+
+        self.assert_filter_result(
+            {"framed": "1"},
+            [self.first.pk, self.fourth.pk],
+        )
+        self.assert_filter_result(
+            {"for_sale": "1"},
+            [self.first.pk, self.third.pk],
         )
 
 
