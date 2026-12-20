@@ -1,6 +1,7 @@
 """Представления API портфолио."""
 # pylint: disable=too-many-ancestors
 
+from collections.abc import Mapping
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -106,12 +107,13 @@ class ArtworkViewSet(ModelViewSet):
         """Создаёт запрос о покупке выбранной работы."""
         artwork = self.get_object()
 
-        serializer = self.get_serializer(
-            data={
-                "artwork": artwork.pk,
-                "message": request.data.get("message"),
-            }
-        )
+        data = request.data
+
+        if isinstance(data, Mapping):
+            data = data.copy()
+            data["artwork"] = artwork.pk
+
+        serializer = self.get_serializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.save(owner=request.user)
 

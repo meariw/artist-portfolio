@@ -1,5 +1,6 @@
 """Тесты дополнительного действия создания запросов о покупке."""
 
+import json
 from datetime import date
 
 from django.contrib.auth import get_user_model
@@ -115,3 +116,93 @@ class CreateInquiriesTests(APITestCase):
         self.assertIn("artwork", regular.data)
         self.assertEqual(regular.data, action_response.data)
         self.assertEqual(Inquiry.objects.count(), 0)
+    def test_non_object_json(self):
+        """Отклоняет JSON, не являющийся объектом."""
+        for payload in ([], "строка", 123, True, None):
+            with self.subTest(payload=payload):
+                regular = self.client.post(
+                    "/api/inquiries/",
+                    json.dumps(payload),
+                    content_type="application/json",
+                )
+
+                action_response = self.client.post(
+                    f"/api/artworks/{self.available.pk}/create-inquiries/",
+                    json.dumps(payload),
+                    content_type="application/json",
+                )
+
+                self.assertEqual(regular.status_code, 400)
+                self.assertEqual(action_response.status_code, 400)
+                self.assertEqual(regular.data, action_response.data)
+                self.assertEqual(Inquiry.objects.count(), 0)
+
+    def test_malformed_json(self):
+        """Отклоняет синтаксически некорректный JSON."""
+        payload = '{"message":'
+
+        regular = self.client.post(
+            "/api/inquiries/",
+            payload,
+            content_type="application/json",
+        )
+
+        action_response = self.client.post(
+            f"/api/artworks/{self.available.pk}/create-inquiries/",
+            payload,
+            content_type="application/json",
+        )
+
+        self.assertEqual(regular.status_code, 400)
+        self.assertEqual(action_response.status_code, 400)
+        self.assertEqual(regular.data, action_response.data)
+        self.assertEqual(Inquiry.objects.count(), 0)
+
+    def test_invalid_message(self):
+        """Проверяет одинаковую валидацию сообщения."""
+        for payload in ({}, {"message": ""}, {"message": None}):
+            with self.subTest(payload=payload):
+                regular = self.client.post(
+                    "/api/inquiries/",
+                    {"artwork": self.available.pk, **payload},
+                    format="json",
+                )
+
+                action_response = self.client.post(
+                    f"/api/artworks/{self.available.pk}/create-inquiries/",
+                    payload,
+                    format="json",
+                )
+
+                self.assertEqual(regular.status_code, 400)
+                self.assertEqual(action_response.status_code, 400)
+                self.assertIn("message", regular.data)
+                self.assertEqual(regular.data, action_response.data)
+                self.assertEqual(Inquiry.objects.count(), 0)
+
+    def test_url_artwork_priority(self):
+        """Проверяет приоритет идентификатора работы из адреса."""
+        response = self.client.post(
+            f"/api/artworks/{self.available.pk}/create-inquiries/",
+            {"artwork": self.collection.pk, **self.payload},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Inquiry.objects.count(), 1)
+
+        inquiry = Inquiry.objects.get()
+        self.assertEqual(inquiry.artwork, self.available)
+        self.assertEqual(inquiry.owner, self.user)
+
+        before = list(Inquiry.objects.values())
+
+        response = self.client.post(
+            f"/api/artworks/{self.collection.pk}/create-inquiries/",
+            {"artwork": self.available.pk, **self.payload},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("artwork", response.data)
+        self.assertEqual(list(Inquiry.objects.values()), before)
