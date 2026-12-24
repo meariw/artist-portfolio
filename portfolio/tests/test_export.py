@@ -11,7 +11,6 @@ from django.contrib.auth.models import Permission
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
-from import_export.formats.base_formats import XLSX
 from openpyxl import load_workbook
 
 from portfolio.admin import ArtworkAdmin, InquiryAdmin
@@ -20,6 +19,7 @@ from portfolio.resources import (
     ArtworkResource,
     InquiryResource,
     PriceListResource,
+    SafeXLSX,
 )
 
 
@@ -45,7 +45,7 @@ def create_manager():
 def export_rows(resource, queryset):
     """Возвращает строки сформированного файла XLSX."""
     dataset = resource.export(queryset=queryset)
-    content = XLSX().export_data(dataset)
+    content = SafeXLSX().export_data(dataset)
 
     workbook = load_workbook(BytesIO(content))
     rows = list(workbook.active.values)
@@ -396,3 +396,36 @@ class InquiryExportTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
+    def test_export_special_messages(self):
+        """Проверяет экспорт нестандартных сообщений."""
+        cases = (
+            ("=1+1", "=1+1"),
+            ("Первая\x0bВторая", "Первая\\u000BВторая"),
+            (
+                "А" * 32768,
+                "А" * (32767 - len(" [текст сокращён]"))
+                + " [текст сокращён]",
+            ),
+        )
+
+        for original, expected in cases:
+            with self.subTest(message=original[:30]):
+                self.recent.message = original
+                self.recent.save(update_fields=["message"])
+
+                dataset = InquiryResource().export(
+                    queryset=self.get_export_queryset(),
+                )
+
+                content = SafeXLSX().export_data(dataset)
+
+                workbook = load_workbook(BytesIO(content))
+                cell = workbook.active["D2"]
+
+                self.assertEqual(cell.value, expected)
+                self.assertEqual(cell.data_type, "s")
+
+                workbook.close()
+
+                self.recent.refresh_from_db()
+                self.assertEqual(self.recent.message, original)

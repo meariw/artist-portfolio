@@ -6,7 +6,6 @@ from django.contrib import admin
 from django.db.models import Count
 from django.utils import timezone
 from import_export.admin import ExportMixin
-from import_export.formats.base_formats import XLSX
 from simple_history.admin import SimpleHistoryAdmin
 
 from .forms import InquiryAdminForm
@@ -15,6 +14,7 @@ from .resources import (
     ArtworkResource,
     InquiryResource,
     PriceListResource,
+    SafeXLSX,
 )
 
 
@@ -37,7 +37,7 @@ class ArtworkAdmin(ExportMixin, SimpleHistoryAdmin):
         ArtworkResource,
         PriceListResource,
     ]
-    formats = [XLSX]
+    formats = [SafeXLSX]
 
     list_display = (
         "title",
@@ -106,7 +106,7 @@ class InquiryAdmin(ExportMixin, admin.ModelAdmin):
 
     form = InquiryAdminForm
     resource_classes = [InquiryResource]
-    formats = [XLSX]
+    formats = [SafeXLSX]
 
     list_display = (
         "id",

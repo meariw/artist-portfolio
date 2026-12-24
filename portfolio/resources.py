@@ -1,9 +1,58 @@
 """Ресурсы для экспорта данных каталога."""
 
-from import_export import fields, resources, widgets
+import re
+from io import BytesIO
+
 from django.utils import timezone
+from import_export import fields, resources, widgets
+from import_export.formats.base_formats import XLSX
+from openpyxl import Workbook
 
 from .models import Artwork, Inquiry
+
+class SafeXLSX(XLSX):
+    """Формат Excel с безопасной обработкой текстовых значений."""
+
+    @staticmethod
+    def prepare_text(value):
+        """Подготавливает текст с учётом ограничений Excel."""
+        value = re.sub(
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]",
+            lambda match: f"\\u{ord(match.group()):04X}",
+            value,
+        )
+
+        if len(value) > 32767:
+            suffix = " [текст сокращён]"
+            value = value[:32767 - len(suffix)] + suffix
+
+        return value
+
+    def export_data(self, dataset, **kwargs):
+        """Формирует XLSX с сохранением типов ячеек."""
+        workbook = Workbook()
+        worksheet = workbook.active
+
+        if dataset.headers:
+            worksheet.append(dataset.headers)
+
+        for row in dataset:
+            worksheet.append([
+                self.prepare_text(value)
+                if isinstance(value, str)
+                else value
+                for value in row
+            ])
+
+            for cell in worksheet[worksheet.max_row]:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+
+        output = BytesIO()
+        workbook.save(output)
+        workbook.close()
+
+        return output.getvalue()
 
 
 class ArtworkResource(resources.ModelResource):
