@@ -48,6 +48,9 @@ class SafeXLSX(XLSX):
                 if isinstance(cell.value, str):
                     cell.data_type = "s"
 
+                if worksheet.cell(1, cell.column).value == "Цена":
+                    cell.number_format = '#,##0.00 "₽"'
+
         output = BytesIO()
         workbook.save(output)
         workbook.close()
@@ -58,14 +61,27 @@ class SafeXLSX(XLSX):
 class ArtworkResource(resources.ModelResource):
     """Ресурс для выгрузки художественных работ."""
 
-    technique = fields.Field(column_name="technique")
-    framed = fields.Field(column_name="framed")
-
+    id = fields.Field(
+        attribute="id",
+        column_name="Номер работы",
+    )
+    title = fields.Field(
+        attribute="title",
+        column_name="Название",
+    )
+    technique = fields.Field(column_name="Техника")
+    year = fields.Field(
+        attribute="year",
+        column_name="Год создания",
+        widget=widgets.IntegerWidget(coerce_to_string=False),
+    )
     price = fields.Field(
         attribute="price",
-        column_name="price",
+        column_name="Цена",
         widget=widgets.DecimalWidget(coerce_to_string=False),
     )
+    framed = fields.Field(column_name="В раме")
+    for_sale = fields.Field(column_name="На продажу")
 
     class Meta:  # pylint: disable=too-few-public-methods
         """Настройки экспорта."""
@@ -89,28 +105,15 @@ class ArtworkResource(resources.ModelResource):
 
     def dehydrate_framed(self, artwork):
         """Возвращает наличие рамы в текстовом виде."""
-        return "Да" if artwork.framed else "Нет"
+        return "Обрамлена" if artwork.framed else "Не обрамлена"
+
+    def dehydrate_for_sale(self, artwork):
+        """Возвращает статус продажи в текстовом виде."""
+        return "Продаётся" if artwork.for_sale else "Не продаётся"
 
 
 class PriceListResource(ArtworkResource):
     """Ресурс для выгрузки прайс-листа."""
-
-    title = fields.Field(
-        attribute="title",
-        column_name="Название",
-    )
-    technique = fields.Field(column_name="Техника")
-    year = fields.Field(
-        attribute="year",
-        column_name="Год создания",
-        widget=widgets.IntegerWidget(coerce_to_string=False),
-    )
-    price = fields.Field(
-        attribute="price",
-        column_name="Цена",
-        widget=widgets.DecimalWidget(coerce_to_string=False),
-    )
-    framed = fields.Field(column_name="В раме")
 
     class Meta:  # pylint: disable=too-few-public-methods
         """Настройки прайс-листа."""
